@@ -52,7 +52,11 @@ if [ -n "${JAVA_HOME:-}" ]; then export PATH="$JAVA_HOME/bin:$PATH"; fi
 if [ -z "${ANDROID_HOME:-}" ]; then
   if [ -n "${ANDROID_SDK_ROOT:-}" ]; then export ANDROID_HOME="$ANDROID_SDK_ROOT"
   else
-    for c in "$LOCALAPPDATA/Android/Sdk" "/c/Users/$USER/AppData/Local/Android/Sdk" \
+    # Every one of these is :- guarded. This runs under set -u, and LOCALAPPDATA
+    # does not exist off Windows while USER does not exist in Git Bash, so naming
+    # either one bare aborted the script before it reached the search at all.
+    for c in "${LOCALAPPDATA:-}/Android/Sdk" \
+             "/c/Users/${USERNAME:-${USER:-nobody}}/AppData/Local/Android/Sdk" \
              "$HOME/Library/Android/sdk" "$HOME/Android/Sdk"; do
       [ -d "$c/platforms" ] && { export ANDROID_HOME="$c"; break; }
     done
