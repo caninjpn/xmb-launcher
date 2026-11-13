@@ -24,8 +24,12 @@ import com.ember.xmb.model.LauncherItem
 import com.ember.xmb.model.Mode
 import com.ember.xmb.model.XmbGlyph
 import com.ember.xmb.ui.XmbThemes
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -92,9 +96,16 @@ class XmbViewModel(app: Application) : AndroidViewModel(app) {
                 cat.key to cat.items.getOrNull(selections[cat.key] ?: 0)?.id
             }
 
-            val loaded = withContext(Dispatchers.IO) { appsRepo.load(prefs) }
-            val continueItems = withContext(Dispatchers.IO) { continueRepo.load(prefs, appsRepo) }
-            categories = buildCategories(loaded, continueItems)
+            // One hop to IO for the whole load instead of two, with the category
+            // assembly brought along. buildCategories reads SharedPreferences and asks
+            // UserManager for the profile name -- a binder call -- and both of those
+            // were running on the main thread on every resume.
+            val built = withContext(Dispatchers.IO) {
+                val loaded = appsRepo.load(prefs)
+                val continueItems = continueRepo.load(prefs, appsRepo)
+                buildCategories(loaded, continueItems)
+            }
+            categories = built
             restoreSelections(anchors)
             if (firstLoad) {
                 firstLoad = false
@@ -266,10 +277,20 @@ class XmbViewModel(app: Application) : AndroidViewModel(app) {
             val target = categories.firstOrNull { it.key == Category.KEY_CONTINUE } ?: return@launch
             if (target.items.none { it.artwork == null && it.artworkUri != null }) return@launch
 
-            val resolved = target.items.map { item ->
-                val uri = item.artworkUri
-                if (item.artwork != null || uri == null) item
-                else item.copy(artwork = withContext(Dispatchers.IO) { art.load(uri) })
+            // In parallel, not one after another. These URIs can be https://, and
+            // ArtLoader allows a 6s connect plus an 8s read, so eight posters fetched
+            // serially could keep the row on placeholders for over a minute -- and
+            // nothing appeared until the slowest landed, because the list is published
+            // in one go. MAX_ROWS caps the fan-out at eight.
+            val resolved = coroutineScope {
+                target.items.map { item ->
+                    val uri = item.artworkUri
+                    if (item.artwork != null || uri == null) {
+                        CompletableDeferred(item)
+                    } else {
+                        async(Dispatchers.IO) { item.copy(artwork = art.load(uri)) }
+                    }
+                }.awaitAll()
             }
             updateCategory(Category.KEY_CONTINUE) { it.copy(items = resolved) }
         }

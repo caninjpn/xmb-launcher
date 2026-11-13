@@ -135,42 +135,47 @@ fun XmbScreen(
         LaunchedEffect(axisFraction) { onAxisFraction(axisFraction) }
 
         // Depth scrim: pushes the GL shimmer back so the cross reads as foreground.
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.radialGradient(
-                        colorStops = arrayOf(
-                            0f to palette.scrim.copy(alpha = 0.62f),
-                            0.56f to palette.scrim.copy(alpha = 0.26f),
-                            1f to Color.Transparent,
-                        ),
-                        center = Offset(widthPx * 0.24f, heightPx * 0.42f),
-                        radius = maxOf(widthPx, heightPx) * 0.78f,
-                    )
-                )
-        )
+        // Keyed on the three things it actually depends on. A new Brush per
+        // recomposition meant a new background node and a new radial shader on every
+        // category change, for a gradient that had not moved.
+        val scrim = remember(widthPx, heightPx, palette.scrim) {
+            Brush.radialGradient(
+                colorStops = arrayOf(
+                    0f to palette.scrim.copy(alpha = 0.62f),
+                    0.56f to palette.scrim.copy(alpha = 0.26f),
+                    1f to Color.Transparent,
+                ),
+                center = Offset(widthPx * 0.24f, heightPx * 0.42f),
+                radius = maxOf(widthPx, heightPx) * 0.78f,
+            )
+        }
+        Box(Modifier.fillMaxSize().background(scrim))
 
         val categories = vm.categories
         if (categories.isEmpty()) return@BoxWithConstraints
 
         // --- item column, faded at top and bottom, cross-faded between categories ---
+        // The mask brush is remembered rather than built inside drawWithContent. A
+        // ShaderBrush caches its native shader per size, so one instance compiles one
+        // LinearGradient and then reuses it; a fresh instance per draw compiled a new
+        // full-screen gradient shader on every frame of every animation. The stops are
+        // fractions of the draw size, so there is nothing to re-key on.
+        val fadeMask = remember {
+            Brush.verticalGradient(
+                0f to Color.Transparent,
+                0.06f to Color.Black.copy(alpha = 0.35f),
+                0.14f to Color.Black,
+                0.92f to Color.Black,
+                1f to Color.Transparent,
+            )
+        }
         Box(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithContent {
                     drawContent()
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            0.06f to Color.Black.copy(alpha = 0.35f),
-                            0.14f to Color.Black,
-                            0.92f to Color.Black,
-                            1f to Color.Transparent,
-                        ),
-                        blendMode = BlendMode.DstIn,
-                    )
+                    drawRect(brush = fadeMask, blendMode = BlendMode.DstIn)
                 }
         ) {
             // Crossfade gives the category change a pure 300ms fade. Position
@@ -239,6 +244,9 @@ private fun CategoryRow(vm: XmbViewModel, m: Metrics, palette: XmbPalette) {
             val alpha by animateFloatAsState(
                 if (selected) 1f else 0.40f, tween(340), label = "alpha"
             )
+            // Remembered: the row recomposes on every category change, and uppercase()
+            // allocated a fresh String for all eight titles each time.
+            val title = remember(category.title) { category.title.uppercase() }
             Column(
                 modifier = Modifier.width(m.slot),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -262,7 +270,7 @@ private fun CategoryRow(vm: XmbViewModel, m: Metrics, palette: XmbPalette) {
                     )
                 }
                 XmbLabel(
-                    text = category.title.uppercase(),
+                    text = title,
                     color = palette.fg,
                     sizeSp = 11f * m.k,
                     weight = FontWeight.Normal,

@@ -119,8 +119,17 @@ class ContinueWatchingRepository(context: Context) {
             .filter { it.key != ctx.packageName && it.key !in EXCLUDED }
             .sortedByDescending { it.value }
 
-        val cards = candidates.mapNotNull { (pkg, last) -> card(pkg, apps, ago(now - last)) }
+        // A sequence, so take() can stop the pipeline. `candidates` is every package the
+        // system holds a foreground event for -- 222 of them when this was measured on
+        // the Fire TV -- and each card() costs two PackageManager calls to test
+        // launchability, one more for the label, and a 480x270 bitmap decode for the
+        // artwork. Building the whole list and then keeping eight paid all of that for
+        // all 222, on every resume. The list is already sorted by recency, so the first
+        // eight that yield a card are the same eight the eager version settled on.
+        val cards = candidates.asSequence()
+            .mapNotNull { (pkg, last) -> card(pkg, apps, ago(now - last)) }
             .take(MAX_ROWS)
+            .toList()
 
         // Kept: this row is the one thing that silently comes back empty, and the
         // counts say immediately whether it is the permission, the filter, or no data.
@@ -135,8 +144,10 @@ class ContinueWatchingRepository(context: Context) {
     }
 
     private fun ownLaunchHistory(prefs: Prefs, apps: AppRepository): List<LauncherItem> =
-        prefs.recentLaunches().mapNotNull { pkg -> card(pkg, apps, "Recently opened") }
+        prefs.recentLaunches().asSequence()
+            .mapNotNull { pkg -> card(pkg, apps, "Recently opened") }
             .take(MAX_ROWS)
+            .toList()
 
     private fun card(pkg: String, apps: AppRepository, subtitle: String): LauncherItem? {
         if (!apps.isLaunchable(pkg)) return null

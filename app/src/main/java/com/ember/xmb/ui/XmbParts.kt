@@ -85,13 +85,22 @@ fun XmbLabel(
     )
 }
 
+/**
+ * Ticks on the minute, not every second.
+ *
+ * Nothing on screen shows seconds -- the clock is HH:mm and the date changes daily --
+ * so a one-second tick spent fifty-nine recompositions out of every sixty redrawing
+ * exactly the same characters. Sleeping out the remainder of the current minute also
+ * makes the display flip ON the minute rather than up to a second after it.
+ */
 @Composable
 private fun rememberClock(): State<Calendar> {
     val state = remember { mutableStateOf(Calendar.getInstance()) }
     LaunchedEffect(Unit) {
         while (true) {
-            state.value = Calendar.getInstance()
-            delay(1_000)
+            val now = Calendar.getInstance()
+            state.value = now
+            delay(60_000L - (now.timeInMillis % 60_000L))
         }
     }
     return state
@@ -104,13 +113,16 @@ fun StatusCluster(palette: XmbPalette, net: NetKind, modifier: Modifier = Modifi
     val now by rememberClock()
     val is24h = remember(context) { DateFormat.is24HourFormat(context) }
 
-    val timeText = remember(now.timeInMillis, is24h) {
+    // The formatters outlive the values they format. Constructing a SimpleDateFormat
+    // parses the pattern and loads the locale DateFormatSymbols, which is not work
+    // worth repeating on every tick.
+    val timeFormat = remember(is24h) {
         SimpleDateFormat(if (is24h) "HH:mm" else "h:mm a", Locale.getDefault())
-            .format(now.time)
     }
-    val dateText = remember(now.get(Calendar.DAY_OF_YEAR)) {
-        SimpleDateFormat("EEE MMM d", Locale.getDefault()).format(now.time)
-    }
+    val dateFormat = remember { SimpleDateFormat("EEE MMM d", Locale.getDefault()) }
+
+    val timeText = remember(now.timeInMillis, is24h) { timeFormat.format(now.time) }
+    val dateText = remember(now.get(Calendar.DAY_OF_YEAR)) { dateFormat.format(now.time) }
 
     val (icon: ImageVector, label: Int) = when (net) {
         NetKind.WIFI -> XmbIcons.Wifi to R.string.net_wifi
