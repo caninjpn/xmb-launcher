@@ -117,8 +117,8 @@ The APK lands in `app/build/outputs/apk/debug/app-debug.apk` (~11.9 MB).
 `File → Open`, pick this folder, let it sync, then
 `Build → Build Bundle(s)/APK(s) → Build APK(s)`.
 
-`local.properties` already points at `C:\Users\wongc\AppData\Local\Android\Sdk`. It is
-gitignored — on another machine, let Studio regenerate it.
+`local.properties` is gitignored, so a fresh clone has none. Studio writes it on the
+first sync, pointing `sdk.dir` at your own SDK — nothing to set by hand.
 
 ### Release signing
 
