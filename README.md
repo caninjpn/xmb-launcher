@@ -375,6 +375,42 @@ us — `firehomestarter` at priority 1 is still ahead. Both would have to go.
 **Practical setup:** launch from the Apps row, and remap a spare remote button (Button
 Mapper, via Accessibility) to treat as your real Home.
 
+### Nor can this box be rooted out of the problem
+
+Two separate walls. The first applies to every device, the second to this one.
+
+**There is no "Google TV OS" to install.** Google TV and Android TV are licensed per
+device to manufacturers, who build and certify them with Google; no image is
+distributed. What people mean by "Google TV on a Fire Stick" is
+[LineageOS](https://liliputing.com/turn-amazons-first-tv-stick-into-an-unofficial-android-tv-device-with-lineageos-18-1/)
+— an AOSP-based Android TV build — with Google services added separately afterwards,
+usually at the cost of Widevine certification.
+
+**This device has no unlock.** It reports codename `shinagawa`, model `AFTCU864A2`, an
+Amlogic SoC, A/B partitions and `release-keys`. Every published Fire TV unlock targets
+other hardware: `sloane` (Fire TV 2), [`raven`](https://github.com/Pro-me3us/raven-root)
+(Cube 2nd gen, ≤ PS7242, via a hardware DFU adapter), Cube 3rd gen (≤ PS7717, via a Mali
+GPU kernel flaw), `karat`/`mantra` (Stick 4K 2nd gen), and `amonet`, which is
+MediaTek-only. See the
+[bootloader unlock wall of shame](https://github.com/zenfyrdev/bootloader-unlock-wall-of-shame/blob/main/brands/amazon/README.md).
+
+And the one exploit that mattered here is gone. A Fire OS **system-user** hole let people
+install launchers that genuinely took HOME — precisely the wall above. Amazon
+[patched it](https://www.aftvnews.com/amazon-patches-fire-tv-exploit-that-allows-custom-launchers-disabling-updates-and-more/);
+the [ceiling is **RS8149**](https://xdaforums.com/t/system-user-fire-cube-stick-tv-tablet-ps7704-fireos7-rs8149-fireos8.4759215/)
+on Fire OS 8. This box runs **RS8185.3885N**, and Fire OS anti-rollback blocks
+downgrading. So the HOME limitation above is permanent on this hardware, not a
+temporary state of affairs.
+
+### Vega OS: the Fire TV target is shrinking
+
+Amazon's newest Fire TV hardware ships **Vega OS**, which is not Android and
+[supports no sideloading at all](https://www.aftvnews.com/these-are-the-fire-tvs-that-dont-support-sideloading-or-downloader-due-to-vega-os/)
+— no Downloader, no `adb install`. Ember XMB cannot run on those devices in any form.
+Fire OS boxes still work and remain supported here, but they are the constrained half of
+this project; stock Android TV, where the bundled launcher is an ordinary package with no
+priority on its HOME filter, is where the launcher actually behaves like a launcher.
+
 ### The input bug: Compose focus will silently eat your D-pad
 
 Symptom on the device: after using the launcher for a while, the remote stopped
